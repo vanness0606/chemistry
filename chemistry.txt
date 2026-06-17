@@ -1,0 +1,70 @@
+import serial
+import csv
+import time
+import keyboard
+
+# ==================== 設定區 ====================
+# 請把 'COM3' 改成你在 Arduino IDE 看到的埠號 (例如 'COM5')
+COM_PORT = 'COM3'  
+BAUD_RATE = 115200
+OUTPUT_FILE = 'blue_bottle_data.csv'
+# ===============================================
+
+print("=== ESP32-S3 數據紀錄器 ===")
+print(f"正在嘗試連線至 {COM_PORT}...")
+print("提示：在任何時候按下鍵盤的 [q] 鍵即可隨時結束並儲存檔案。\n")
+
+try:
+    # 建立序列埠連線
+    ser = serial.Serial(COM_PORT, BAUD_RATE, timeout=1)
+    time.sleep(2) # 等待連線穩定
+    print(f"成功連線到 {COM_PORT}！開始記錄數據...\n")
+
+    # 開啟 CSV 檔案準備寫入
+    with open(OUTPUT_FILE, 'w', newline='', encoding='utf-8') as f:
+        writer = csv.writer(f)
+        
+        # 寫入 Excel 表頭
+        writer.writerow(["Time(s)", "Lux", "Absorbance"])
+        
+        # 主迴圈：持續讀取數據，直到按下 'q'
+        while True:
+            # 偵測是否按下 'q'
+            if keyboard.is_pressed('q'):
+                print("\n[偵測到按下 q] 正在安全關閉檔案並結束程式...")
+                break
+                
+            # 檢查序列埠有沒有新資料
+            if ser.in_waiting > 0:
+                try:
+                    # 讀取一行數據並解碼
+                    raw_data = ser.readline().decode('utf-8').strip()
+                    
+                    # 排除空白行
+                    if not raw_data:
+                        continue
+                        
+                    print(f"收到數據 -> {raw_data}")
+                    
+                    # 假設你的 Arduino 程式碼現在只輸出像 "15,2500.50,0.1234" 這樣用逗號隔開的純數字
+                    # 我們直接用逗號切開並寫入 CSV
+                    data_list = raw_data.split(',')
+                    
+                    # 簡單檢查一下數據格數對不對（時間, Lux, 吸光度 共 3 個欄位）
+                    if len(data_list) == 3:
+                        writer.writerow(data_list)
+                        f.flush() # 強迫立刻寫入硬碟，防止漏資料
+                        
+                except Exception as e:
+                    # 預防解碼錯誤或偶爾的雜訊干擾
+                    print(f"讀取單行數據時發生微小錯誤 (已跳過): {e}")
+
+except serial.SerialException:
+    print(f"錯誤：無法開啟 {COM_PORT}。請檢查板子有沒有插好，或是 Arduino IDE 的序列埠監視器有沒有先關閉！")
+except Exception as e:
+    print(f"發生未預期的錯誤: {e}")
+finally:
+    # 確保序列埠最後有被正確關閉
+    if 'ser' in locals() and ser.is_open:
+        ser.close()
+    print("程式已完全結束。你的數據已安全存入 'blue_bottle_data.csv'！")
